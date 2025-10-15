@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Speech App — Speech-to-Text & Text-to-Speech</title>
+  <style>
+    :root{
+      --bg: #08060a;
+      --card: rgba(255,255,255,0.04);
+      --accent1: #00b4ff;
+      --accent2: #8a2be2;
+      --glass-border: rgba(255,255,255,0.06);
+      --txt: #e6f7ff;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;font-family:"Poppins",system-ui,Segoe UI;}
+    body{
+      min-height:100vh; display:flex; align-items:center; justify-content:center;
+      background: radial-gradient(1200px 600px at 10% 10%, #0b0b12, #0a0320 40%, #050308 100%);
+      color:var(--txt); padding:24px;
+    }
+    .app{
+      width:100%; max-width:980px; background:var(--card); border-radius:14px; padding:20px;
+      backdrop-filter: blur(10px); border:1px solid var(--glass-border);
+      box-shadow: 0 10px 40px rgba(10,5,30,0.6);
+      display:grid; grid-template-columns: 1fr 380px; gap:18px;
+    }
+    header{grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:10px}
+    h1{font-size:1.15rem; color:var(--accent2); text-shadow:0 0 10px rgba(138,43,226,0.12)}
+    .left, .right{padding:8px}
+    /* Controls / mic */
+    .mic-controls{display:flex; gap:8px; flex-wrap:wrap; margin-top:8px}
+    button {cursor:pointer; border:0; padding:10px 12px; border-radius:10px; color:#fff;
+      background:linear-gradient(135deg,#17121a,#241033); box-shadow:0 6px 18px rgba(0,0,0,0.5)}
+    button.primary{background:linear-gradient(90deg,var(--accent1),var(--accent2)); color:#021; font-weight:600}
+    button.warn{background:linear-gradient(90deg,#ff6b6b,#ff9f6b)}
+    select,input,textarea{background:rgba(255,255,255,0.03); color:var(--txt); border:1px solid rgba(255,255,255,0.04);
+      padding:8px;border-radius:8px; outline:none; width:100%}
+    .language-row{display:flex; gap:8px; align-items:center}
+    .transcript{
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      padding:12px; border-radius:12px; min-height:260px; max-height:460px; overflow:auto;
+      border:1px solid rgba(255,255,255,0.03);
+    }
+    .interim{opacity:0.6; color:#cfeffd}
+    .actions{display:flex; gap:8px; margin-top:10px; flex-wrap:wrap}
+    .right .panel{background:rgba(255,255,255,0.03); padding:12px; border-radius:12px; border:1px solid rgba(255,255,255,0.03)}
+    .panel + .panel{margin-top:12px}
+    label{font-size:0.86rem; opacity:0.85; display:block; margin-bottom:8px}
+    .voices {max-height:160px; overflow:auto}
+    small.note{display:block; margin-top:8px; opacity:0.7; font-size:0.82rem}
+    footer{grid-column:1/-1; margin-top:12px; opacity:0.75; font-size:0.9rem; text-align:center}
+    /* responsive */
+    @media (max-width:980px){
+      .app{grid-template-columns:1fr; padding:16px}
+      .right{order:2}
+    }
+  </style>
+</head>
+<body>
+  <div class="app" role="application">
+    <header>
+      <h1>Speech App — بولیں یا سنیں (Speech-to-Text & Text-to-Speech)</h1>
+      <div style="display:flex;gap:8px;align-items:center">
+        <small style="opacity:0.8">Browser support: Chrome/Edge (SpeechRecognition), modern browsers for TTS</small>
+      </div>
+    </header>
+
+    <!-- LEFT: Speech-to-Text -->
+    <div class="left">
+      <label>Language / زبان</label>
+      <div class="language-row">
+        <select id="langSelect" title="Select recognition language">
+          <!-- common options; user can change -->
+          <option value="en-US">English (US)</option>
+          <option value="en-GB">English (UK)</option>
+          <option value="ur-PK" selected>اردو — Urdu (Pakistan)</option>
+          <option value="hi-IN">हिन्दी — Hindi (India)</option>
+          <option value="ar-SA">العربية — Arabic</option>
+          <option value="fr-FR">Français</option>
+          <option value="es-ES">Español</option>
+        </select>
+        <select id="modeSelect" title="Recognition mode">
+          <option value="continuous" selected>Continuous</option>
+          <option value="single">Single utterance</option>
+        </select>
+      </div>
+
+      <div class="mic-controls">
+        <button id="startRec" class="primary">Start Mic</button>
+        <button id="stopRec" disabled>Stop Mic</button>
+        <button id="clearTxt">Clear</button>
+        <button id="saveTxt">Save TXT</button>
+        <button id="copyTxt">Copy</button>
+      </div>
+
+      <div style="margin-top:12px">
+        <label>Live Transcript</label>
+        <div id="transcript" class="transcript" aria-live="polite"></div>
+        <small class="note">Interim results appear faded until finalized.</small>
+      </div>
+    </div>
+
+    <!-- RIGHT: Text-to-Speech -->
+    <div class="right">
+      <div class="panel">
+        <label>Text to speak (type or use transcript)</label>
+        <textarea id="ttsText" rows="6" placeholder="Apna text yahan likhen..."></textarea>
+        <div class="actions" style="margin-top:8px">
+          <button id="speakBtn" class="primary">Speak Text</button>
+          <button id="stopSpeak">Stop</button>
+          <button id="pasteTranscript">Use Transcript</button>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:12px">
+        <label>Voice & Settings</label>
+        <div style="display:flex;gap:8px">
+          <select id="voiceSelect" style="flex:1"></select>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <div style="flex:1">
+            <label>Rate <span id="rateVal">1</span></label>
+            <input id="rate" type="range" min="0.5" max="2" step="0.1" value="1">
+          </div>
+          <div style="flex:1">
+            <label>Pitch <span id="pitchVal">1</span></label>
+            <input id="pitch" type="range" min="0" max="2" step="0.1" value="1">
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:12px">
+        <label>Recognition / Recording Info</label>
+        <small id="status">Status: Idle</small>
+        <div style="margin-top:8px">
+          <button id="downloadAudio" disabled>Download Last Recording</button>
+          <small class="note">(Optional: if you recorded audio, download it here)</small>
+        </div>
+      </div>
+    </div>
+
+    <footer>Made for you — boliye aur suniye. Agar browser SpeechRecognition support nahi karta to alternative use karen.</footer>
+  </div>
+
+  <script>
+    // ====== Variables & elements ======
+    const startBtn = document.getElementById('startRec');
+    const stopBtn = document.getElementById('stopRec');
+    const clearBtn = document.getElementById('clearTxt');
+    const saveBtn = document.getElementById('saveTxt');
+    const copyBtn = document.getElementById('copyTxt');
+    const transcriptEl = document.getElementById('transcript');
+    const langSelect = document.getElementById('langSelect');
+    const modeSelect = document.getElementById('modeSelect');
+
+    const ttsText = document.getElementById('ttsText');
+    const speakBtn = document.getElementById('speakBtn');
+    const stopSpeakBtn = document.getElementById('stopSpeak');
+    const pasteTranscriptBtn = document.getElementById('pasteTranscript');
+
+    const voiceSelect = document.getElementById('voiceSelect');
+    const rate = document.getElementById('rate');
+    const pitch = document.getElementById('pitch');
+    const rateVal = document.getElementById('rateVal');
+    const pitchVal = document.getElementById('pitchVal');
+
+    const statusEl = document.getElementById('status');
+    const downloadAudioBtn = document.getElementById('downloadAudio');
+
+    // ====== Speech Recognition Setup ======
+    let recognition = null;
+    let recognizing = false;
+    let finalTranscript = '';
+    // Feature-detect
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+
+    if (SpeechRecognition === null) {
+      statusEl.textContent = 'Status: SpeechRecognition NOT supported in this browser.';
+      startBtn.disabled = true;
+      stopBtn.disabled = true;
+    } else {
+      recognition = new SpeechRecognition();
+      recognition.interimResults = true;
+      recognition.continuous = true;
+      recognition.lang = langSelect.value;
+
+      recognition.onstart = () => {
+        recognizing = true;
+        statusEl.textContent = 'Status: Listening…';
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+      };
+
+      recognition.onerror = (e) => {
+        console.error('Recognition error', e);
+        statusEl.textContent = 'Status: Error — ' + (e.error || 'unknown');
+      };
+
+      recognition.onend = () => {
+        recognizing = false;
+        statusEl.textContent = 'Status: Idle';
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+      };
+
+      recognition.onresult = (event) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          const res = event.results[i];
+          if (res.isFinal) {
+            finalTranscript += res[0].transcript;
+            finalTranscript = finalTranscript.trim() + ' ';
+          } else {
+            interim += res[0].transcript;
+          }
+        }
+        renderTranscript(finalTranscript, interim);
+      };
+    }
+
+    function renderTranscript(finalT='', interimT='') {
+      // Escape minimal html
+      function esc(str){ return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+      transcriptEl.innerHTML = '<div>' + esc(finalT) + '</div>' +
+                               (interimT ? `<div class="interim">${esc(interimT)}</div>` : '');
+      transcriptEl.scrollTop = transcriptEl.scrollHeight;
+    }
+
+    // Controls
+    startBtn.addEventListener('click', async () => {
+      finalTranscript = '';
+      renderTranscript('', '');
+      if (!recognition) return;
+      recognition.lang = langSelect.value;
+      recognition.interimResults = true;
+      recognition.continuous = (modeSelect.value === 'continuous');
+      recognition.start();
+    });
+
+    stopBtn.addEventListener('click', () => {
+      if (!recognition) return;
+      recognition.stop();
+    });
+
+    clearBtn.addEventListener('click', () => {
+      finalTranscript = '';
+      renderTranscript('', '');
+    });
+
+    saveBtn.addEventListener('click', () => {
+      const txt = finalTranscript.trim();
+      if (!txt) return alert('Transcript empty — pehle bol kar record karo.');
+      const blob = new Blob([txt], {type:'text/plain;charset=utf-8'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'transcript.txt';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    copyBtn.addEventListener('click', async () => {
+      const txt = finalTranscript.trim();
+      if(!txt) return alert('Transcript empty.');
+      try {
+        await navigator.clipboard.writeText(txt);
+        alert('Transcript copied to clipboard.');
+      } catch(e){
+        alert('Clipboard failed. Select and copy manually.');
+      }
+    });
+
+    // ====== Text to Speech (TTS) ======
+    let voices = [];
+    function loadVoices(){
+      voices = speechSynthesis.getVoices() || [];
+      voiceSelect.innerHTML = '';
+      voices.forEach((v, i) => {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = `${v.name} — ${v.lang}${v.default ? ' (default)' : ''}`;
+        voiceSelect.appendChild(opt);
+      });
+    }
+    // Load voices (may be async)
+    loadVoices();
+    if (speechSynthesis.onvoiceschanged !== undefined) {
+      speechSynthesis.onvoiceschanged = loadVoices;
+    }
+
+    rate.addEventListener('input', ()=> rateVal.textContent = rate.value);
+    pitch.addEventListener('input', ()=> pitchVal.textContent = pitch.value);
+
+    speakBtn.addEventListener('click', () => {
+      const text = ttsText.value.trim();
+      if (!text) return alert('Type some text or paste transcript.');
+      if (!('speechSynthesis' in window)) return alert('TTS not supported in this browser.');
+      const utter = new SpeechSynthesisUtterance(text);
+      const vIndex = parseInt(voiceSelect.value || '0');
+      if (voices[vIndex]) utter.voice = voices[vIndex];
+      utter.rate = parseFloat(rate.value);
+      utter.pitch = parseFloat(pitch.value);
+      speechSynthesis.cancel(); // stop previous
+      speechSynthesis.speak(utter);
+    });
+
+    stopSpeakBtn.addEventListener('click', () => {
+      if ('speechSynthesis' in window) speechSynthesis.cancel();
+    });
+
+    pasteTranscriptBtn.addEventListener('click', () => {
+      ttsText.value = finalTranscript.trim();
+    });
+
+    // ===== Optional: record audio (MediaRecorder) while using mic =====
+    // This allows "Download Last Recording" feature.
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let lastBlobUrl = null;
+
+    async function startRecordingAudio(){
+      try{
+        const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+        mediaRecorder = new MediaRecorder(stream);
+        audioChunks = [];
+        mediaRecorder.ondataavailable = e=> audioChunks.push(e.data);
+        mediaRecorder.onstop = ()=>{
+          const blob = new Blob(audioChunks, {type: 'audio/webm'});
+          if (lastBlobUrl){ URL.revokeObjectURL(lastBlobUrl); lastBlobUrl=null; }
+          lastBlobUrl = URL.createObjectURL(blob);
+          downloadAudioBtn.disabled = false;
+          // attach to audio (optional)
+        };
+        mediaRecorder.start();
+      }catch(err){
+        console.error('MediaRecorder start error', err);
+      }
+    }
+
+    function stopRecordingAudio(){
+      if (mediaRecorder && mediaRecorder.state !== 'inactive'){
+        mediaRecorder.stop();
+        mediaRecorder.stream && mediaRecorder.stream.getTracks().forEach(t=>t.stop());
+      }
+    }
+
+    // Start both STT recognition and audio recording together
+    startBtn.addEventListener('click', async () => {
+      // launch audio recorder for download capability
+      await startRecordingAudio();
+    });
+    stopBtn.addEventListener('click', () => {
+      stopRecordingAudio();
+    });
+
+    downloadAudioBtn.addEventListener('click', () => {
+      if (!lastBlobUrl) return;
+      const a = document.createElement('a');
+      a.href = lastBlobUrl;
+      a.download = 'recording.webm';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e)=>{
+      if (e.key === ' ' && (document.activeElement.tagName !== 'TEXTAREA' && document.activeElement.tagName !== 'INPUT')){
+        e.preventDefault();
+        if (!recognizing || recognition && recognition.paused) {
+          startBtn.click();
+        } else {
+          stopBtn.click();
+        }
+      }
+    });
+
+    // On load: try to populate voices (some browsers update later)
+    setTimeout(loadVoices, 500);
+  </script>
+</body>
+</html>
